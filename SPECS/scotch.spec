@@ -10,15 +10,20 @@
 Name:          scotch
 Summary:       Graph, mesh and hypergraph partitioning library
 Version:       6.0.5
-Release:       1%{?dist}
+Release:       3%{?dist}
 
 License:       CeCILL-C
 URL:           https://gforge.inria.fr/projects/scotch/
 Source0:       https://gforge.inria.fr/frs/download.php/file/34618/%{name}_%{version}.tar.gz
 Source1:       scotch-Makefile.shared.inc.in
+Source2:       scotch.h
+Source3:       scotchf.h
 
 # Makefile fixes for building esmumps
 Patch0:        scotch_esmumps.patch
+
+# LD flags fix
+Patch1:        scotch-ldflags.patch
 
 BuildRequires: flex
 BuildRequires: bison
@@ -96,7 +101,8 @@ Requires:      pt%{name}-openmpi%{?_isa} = %{version}-%{release}
 Obsoletes:     ptscotch-openmpi-static < 6.0.0-8
 
 %description -n ptscotch-openmpi-devel
-This package contains development libraries for PT-Scotch, compiled against openmpi.
+This package contains development libraries for PT-Scotch, compiled against
+openmpi.
 
 
 %package -n ptscotch-openmpi-devel-parmetis
@@ -112,6 +118,7 @@ This package contains the parmetis compatibility header for scotch.
 # Sigh, they forgot to update the version in the folder name
 %setup -q -n scotch_6.0.4
 %patch0 -p1
+%patch1 -p1
 
 cp -a %{SOURCE1} src/Makefile.inc
 
@@ -136,13 +143,13 @@ popd
 
 %{_mpich_load}
 pushd %{mpichdir}/src/
-%make_build ptscotch ptesmumps CFLAGS="%{optflags}" LDFLAGS="%{?__global_ldflags}" SOMAJ="%{so_maj}"
+%make_build ptscotch ptesmumps CFLAGS="%{optflags}" LDFLAGS="%{?__global_ldflags} -L%{_libdir}/mpich/lib -lmpi" SOMAJ="%{so_maj}"
 popd
 %{_mpich_unload}
 
 %{_openmpi_load}
 pushd %{openmpidir}/src/
-%make_build ptscotch ptesmumps CFLAGS="%{optflags}" LDFLAGS="%{?__global_ldflags}" SOMAJ="%{so_maj}"
+%make_build ptscotch ptesmumps CFLAGS="%{optflags}" LDFLAGS="%{?__global_ldflags} -L%{_libdir}/openmpi/lib -lmpi" SOMAJ="%{so_maj}"
 popd
 %{_openmpi_unload}
 
@@ -211,6 +218,22 @@ popd
 %{_openmpi_unload}
 
 ###############################################################################
+# Fix multilibs header conflict
+%ifarch x86_64 i686
+%ifarch x86_64
+mv %{buildroot}%{_includedir}/scotch.h \
+  %{buildroot}%{_includedir}/scotch-64.h
+mv %{buildroot}%{_includedir}/scotchf.h \
+  %{buildroot}%{_includedir}/scotchf-64.h
+%else
+mv %{buildroot}%{_includedir}/scotch.h \
+  %{buildroot}%{_includedir}/scotch-32.h
+mv %{buildroot}%{_includedir}/scotchf.h \
+  %{buildroot}%{_includedir}/scotchf-32.h
+%endif
+install -pm 0644 %{SOURCE2} %{buildroot}%{_includedir}/scotch.h
+install -pm 0644 %{SOURCE3} %{buildroot}%{_includedir}/scotchf.h
+%endif
 
 
 %post -p /sbin/ldconfig
@@ -278,6 +301,12 @@ popd
 %doc doc/scotch_example.f
 
 %changelog
+* Wed Jan 13 2021 Josef Ridky <jridky@redhat.com> - 6.0.5-3
+- add gating.yaml
+
+* Tue Jan 12 2021 Josef Ridky <jridky@redhat.com> - 6.0.5-2
+- fix library linking and multilib issue (#1853163)
+
 * Mon Feb 12 2018 Sandro Mani <manisandro@gmail.com> - 6.0.5-1
 - Update to 6.0.5
 
